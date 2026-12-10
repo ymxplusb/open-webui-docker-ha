@@ -1,0 +1,8 @@
+# your deployment's inputs - never commit them
+owui.env
+owui.secrets
+owui.secrets.*
+!owui.secrets.example
+owui.tgz
+*.sql
+*.sql.manifest

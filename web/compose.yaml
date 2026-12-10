@@ -1,0 +1,41 @@
+# owui-web - Open WebUI, the same stack on web a and web b. Start it with `./owui.sh up web a|b`.
+# The container reads owui.env + owui.secrets as-is (format raw: values literal, no quote stripping, no $ expansion);
+# entrypoint.sh turns them into Open WebUI's settings (OWUI_ENV_<NAME> -> <NAME>, DATABASE_URL, REDIS_URL, S3, CA).
+# Host networking on :8080 - the LB pair forwards to WEB_A_IP/WEB_B_IP:8080. Docker restarts it (no systemd).
+name: owui-web
+
+services:
+  open-webui:
+    image: ${IMG_OPENWEBUI:?images.lock not loaded}
+    container_name: open-webui
+    network_mode: host
+    restart: unless-stopped
+    entrypoint: ["bash", "/owui/entrypoint.sh"]
+    env_file:
+      - path: ../owui.env
+        format: raw
+      - path: ../owui.secrets
+        format: raw
+    environment:
+      # a = runs schema migrations (start it first); b = never migrates
+      OWUI_NODE: ${OWUI_NODE:?run via ./owui.sh up web a|b}
+    stop_grace_period: 30s
+    volumes:
+      # local cache, embedding model, upload staging - per web; the shared state is in Postgres/Redis/Garage
+      - data:/app/backend/data
+      - ./entrypoint.sh:/owui/entrypoint.sh:ro
+      # your internal CA (PEM) - appended to the public roots so Keycloak/tool servers on internal certs verify.
+      # An empty file is fine if everything Open WebUI calls has a public certificate.
+      - ../files/ca.crt:/owui/ca.crt:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl --silent --fail http://127.0.0.1:8080/health | jq -ne 'input.status == true' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 600s
+    logging:
+      driver: json-file
+      options: {max-size: "100m", max-file: "5"}
+
+volumes:
+  data: {}

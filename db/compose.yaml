@@ -1,0 +1,164 @@
+# owui-db - the shared state for the Open WebUI HA pair. Containers only; the host needs Docker and nothing
+# else. Start it with `./owui.sh up db` (which reads ../owui.env + ../owui.secrets and runs this file).
+#   postgres  Postgres 16 + pgvector  :5432  users, chats, settings, embeddings
+#   redis     Redis 7                 :6379  websocket/session fan-out between web a and web b
+#   garage    Garage S3               :3900  uploaded files, shared by both webs (bucket + key created by owui.sh)
+# Host networking: the daemons bind DB_IP (+127.0.0.1), and Postgres only accepts the two web IPs (pg_hba is written
+# at container start from WEB_A_IP/WEB_B_IP). Data lives in named Docker volumes - `docker compose down` keeps them,
+# only `down -v` deletes them.
+name: owui-db
+
+services:
+  postgres:
+    image: ${IMG_POSTGRES:?images.lock not loaded}
+    container_name: owui-postgres
+    network_mode: host
+    restart: unless-stopped
+    entrypoint: ["bash", "/owui/postgres-entrypoint.sh"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?missing from owui.secrets}
+      OPENWEBUI_DB_PASSWORD: ${OPENWEBUI_DB_PASSWORD:?missing from owui.secrets}
+      WEB_A_IP: ${WEB_A_IP:?}
+      WEB_B_IP: ${WEB_B_IP:?}
+      PGDATA: /var/lib/postgresql/data/pgdata
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=peer --data-checksums"
+    shm_size: ${PG_SHM_SIZE:-1g}
+    stop_grace_period: 60s
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+      - ./postgres-entrypoint.sh:/owui/postgres-entrypoint.sh:ro
+    command:
+      - postgres
+      - -c
+      - listen_addresses=${DB_IP:?},127.0.0.1
+      - -c
+      - hba_file=/etc/owui/pg_hba.conf
+      - -c
+      - port=5432
+      - -c
+      - max_connections=${PG_MAX_CONNECTIONS:-120}
+      - -c
+      - superuser_reserved_connections=5
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-4GB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-12GB}
+      - -c
+      - work_mem=16MB
+      - -c
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-1GB}
+      - -c
+      - wal_buffers=16MB
+      - -c
+      - min_wal_size=1GB
+      - -c
+      - max_wal_size=${PG_MAX_WAL_SIZE:-4GB}
+      - -c
+      - checkpoint_completion_target=0.9
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - effective_io_concurrency=200
+      - -c
+      - max_worker_processes=4
+      - -c
+      - max_parallel_workers=4
+      - -c
+      - max_parallel_workers_per_gather=2
+      - -c
+      - max_parallel_maintenance_workers=2
+      - -c
+      - huge_pages=try
+      - -c
+      - password_encryption=scram-sha-256
+      - -c
+      - idle_in_transaction_session_timeout=300000
+      - -c
+      - log_min_duration_statement=1000
+      - -c
+      - log_connections=on
+      - -c
+      - log_disconnections=on
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U postgres -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+    logging:
+      driver: json-file
+      options: {max-size: "50m", max-file: "5"}
+
+  redis:
+    image: ${IMG_REDIS:?}
+    container_name: owui-redis
+    network_mode: host
+    restart: unless-stopped
+    user: "999:999"
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?missing from owui.secrets}
+    tmpfs:
+      - /run/redis:mode=0700,uid=999,gid=999,size=1m
+    # the password goes into a tmpfs include file, never onto redis-server's command line (ps would show it)
+    command:
+      - sh
+      - -c
+      - >-
+        umask 077 &&
+        printf 'requirepass %s\n' "$$REDIS_PASSWORD" > /run/redis/auth.conf &&
+        exec redis-server
+        --bind ${DB_IP} 127.0.0.1
+        --port 6379
+        --protected-mode yes
+        --include /run/redis/auth.conf
+        --appendonly yes
+        --appendfsync everysec
+        --dir /data
+        --maxmemory ${REDIS_MAXMEMORY:-1gb}
+        --maxmemory-policy noeviction
+        --tcp-keepalive 60
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli -h 127.0.0.1 -p 6379 ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    logging:
+      driver: json-file
+      options: {max-size: "20m", max-file: "5"}
+
+  garage:
+    image: ${IMG_GARAGE:?}
+    container_name: owui-garage
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      # Garage reads these instead of the values in garage.toml, so the toml in git holds no secret
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?missing from owui.secrets}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?missing from owui.secrets}
+      RUST_LOG: garage=info
+    volumes:
+      - ./garage.toml:/etc/garage.toml:ro
+      - garage-meta:/var/lib/garage/meta
+      - garage-data:/var/lib/garage/data
+    healthcheck:
+      # distroless image: no shell, so the check is the garage binary itself
+      test: ["CMD", "/garage", "status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options: {max-size: "20m", max-file: "5"}
+
+volumes:
+  pgdata: {}
+  redisdata: {}
+  garage-meta: {}
+  garage-data: {}

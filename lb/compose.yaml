@@ -1,0 +1,62 @@
+# owui-lb - HAProxy (TLS + routing + health) and keepalived (VIP) for Open WebUI.
+# Same stack on lb a and lb b; start it with `./owui.sh up lb a|b`. The VIP decides which one gets traffic.
+# Host networking for both: HAProxy binds :80/:443 on the host (wildcard, so it needs no sysctl to serve the VIP),
+# keepalived must own the host interface to add/remove the VIP and send unicast VRRP.
+name: owui-lb
+
+services:
+  haproxy:
+    image: ${IMG_HAPROXY:?images.lock not loaded}
+    container_name: owui-haproxy
+    network_mode: host
+    restart: unless-stopped
+    # starts as root only to bind 80/443 and read the key, then drops to the image's haproxy user (global user/group)
+    user: "0:0"
+    # haproxy.cfg reads ${PUBLIC_HOST}, ${WEB_A_IP}, ${CSP_FRAME_ANCESTORS}, ... straight from this environment
+    env_file:
+      - path: ../owui.env
+        format: raw
+    volumes:
+      - ./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ../files/tls.crt:/usr/local/etc/haproxy/certs/site.crt:ro
+      - ../files/tls.key:/usr/local/etc/haproxy/certs/site.key:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8406/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    logging:
+      driver: json-file
+      options: {max-size: "100m", max-file: "5"}
+
+  keepalived:
+    # keepalived has no official image: Alpine (pinned by digest) + apk keepalived, built on the LB host
+    image: owui-keepalived:local
+    build:
+      context: ./keepalived
+      args:
+        BASE: ${IMG_ALPINE:?}
+    container_name: owui-keepalived
+    network_mode: host
+    restart: unless-stopped
+    cap_add: [NET_ADMIN, NET_BROADCAST, NET_RAW]
+    healthcheck:
+      # keepalived (pid 1 after exec) is running and has written its config
+      test: ["CMD-SHELL", "pidof keepalived >/dev/null && test -s /etc/keepalived/keepalived.conf"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    environment:
+      OWUI_NODE: ${OWUI_NODE:?run via ./owui.sh up lb a|b}
+      DEPLOY_NAME: ${DEPLOY_NAME:?}
+      LB_A_IP: ${LB_A_IP:?}
+      LB_B_IP: ${LB_B_IP:?}
+      VIP: ${VIP:?}
+      VIP_CIDR: ${VIP_CIDR:-24}
+      VRRP_ROUTER_ID: ${VRRP_ROUTER_ID:?}
+      VRRP_PASS: ${VRRP_PASS:?missing from owui.secrets}
+      LB_INTERFACE: ${LB_INTERFACE:-}
+    logging:
+      driver: json-file
+      options: {max-size: "20m", max-file: "5"}
