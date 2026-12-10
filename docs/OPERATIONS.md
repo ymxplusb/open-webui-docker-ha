@@ -11,6 +11,8 @@ path, for example `sudo /opt/owui/owui.sh status`. `owui.sh` always uses the fil
 | Logs | `./owui.sh logs db\|web\|lb` |
 | Stop / start a role | `./owui.sh down <role>` / `./owui.sh up <role> [a\|b]`. `down` never deletes data |
 | Change a setting | Edit `owui.env` on your workstation, copy it to every host, re-run `up` on the roles that use it (web for `OWUI_ENV_*`, lb for the edge values, db for sizing) |
+| Ops relay (README 6.2) | `docker logs owui-ops-relay` on a web. Rotate its key: new key on that web, swap the line on the target, `up web a\|b` |
+| New web IP | Add it to every remote allowlist your tools depend on (README 6.1) and, if used, the ops relay target's `from=` |
 | Renew the TLS certificate | Replace `files/tls.crt` + `files/tls.key` on both LBs, then `up lb b` and `up lb a` |
 
 ### Data

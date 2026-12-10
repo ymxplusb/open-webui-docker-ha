@@ -3,13 +3,13 @@
 #
 #   Role  Hosts      Containers (all of it - the host needs only Docker Engine + compose >= 2.30, + buildx on LBs)
 #   db    1          owui-postgres (Postgres 16 + pgvector), owui-redis (Redis 7), owui-garage (S3 uploads)
-#   web   a, b       open-webui
+#   web   a, b       open-webui (+ owui-ops-relay when OPS_RELAY_TARGET is set)
 #   lb    a, b       owui-haproxy (TLS, routing, health), owui-keepalived (VIP)
 #
 # Inputs, in this directory (identical on every host except the secrets):
 #   owui.env       every non-secret value                      (copy owui.env.example)
 #   owui.secrets   this host's secrets only, mode 0600         (tools/gen-secrets.sh + tools/role-secrets.sh)
-#   files/         ca.crt (web), tls.crt + tls.key (lb)
+#   files/         ca.crt (web), tls.crt + tls.key (lb), ops-relay.key + ops-relay.known_hosts + samples/ (web, optional)
 #
 # Usage (as root or a docker-group user, on the host for that role):
 #   ./owui.sh check db|web|lb                validate inputs, change nothing
@@ -85,6 +85,23 @@ inputs() { # ROLE
     web) need OPENWEBUI_DB_PASSWORD REDIS_PASSWORD WEBUI_SECRET_KEY WEBUI_ADMIN_PASSWORD S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY
          [ -f "$DIR/files/ca.crt" ] || die "files/ca.crt missing - your internal CA (PEM), or an empty file if Keycloak has a public cert"
          if [ "${OWUI_ENV_ENABLE_LDAP:-false}" != false ]; then die "OWUI_ENV_ENABLE_LDAP must be false - this deployment signs in with Keycloak only"; fi
+         if [ -n "${SAMPLES_PATH:-}" ]; then
+           [[ "$SAMPLES_PATH" =~ ^/app/backend/data/[A-Za-z0-9_.-]+$ ]] && [ "$SAMPLES_PATH" != /app/backend/data/ops-socket ] \
+             || die "SAMPLES_PATH must be one directory under /app/backend/data/ (not ops-socket)"
+         fi
+         if [ -n "${OPS_RELAY_TARGET:-}" ]; then
+           [[ "$OPS_RELAY_TARGET" =~ ^[a-z_][a-z0-9_.-]*@[A-Za-z0-9.-]+$ ]] || die "OPS_RELAY_TARGET must be user@host"
+           [[ "${OPS_RELAY_PORT:-22}" =~ ^[0-9]+$ ]] && [[ "${OPS_RELAY_TIMEOUT:-90}" =~ ^[0-9]+$ ]] || die "OPS_RELAY_PORT/OPS_RELAY_TIMEOUT must be numbers"
+           local f
+           for f in ops-relay.key ops-relay.known_hosts; do
+             [ -s "$DIR/files/$f" ] || die "files/$f missing (OPS_RELAY_TARGET is set; README section 6)"
+             [ "$(stat -c %u "$DIR/files/$f")" = 0 ] || die "files/$f must be owned by root (the relay reads it as root without capabilities)"
+           done
+           case "$(stat -c %a "$DIR/files/ops-relay.key")" in 600|400) ;; *) die "files/ops-relay.key must be mode 0600";; esac
+           docker buildx version >/dev/null 2>&1 || die "docker buildx plugin missing (needed to build the ops-relay image)"
+           export COMPOSE_PROFILES=ops-relay
+           log "ops relay ON -> $OPS_RELAY_TARGET"
+         fi
          ;;
     lb)  need VRRP_PASS VRRP_ROUTER_ID MAX_BODY_BYTES CSP_FRAME_ANCESTORS
          [[ "$VRRP_PASS" =~ ^[A-Za-z0-9]{8}$ ]] || die "VRRP_PASS must be exactly 8 letters/digits"
@@ -152,11 +169,24 @@ up_web() {
     [ "$(http_code "http://$WEB_A_IP:8080/ready")" = 200 ] \
       || die "web a ($WEB_A_IP:8080/ready) is not ready - web a runs the schema migrations and must be up first"
   fi
+  mkdir -p "$DIR/files/samples"
   step "pull image"
-  dc web pull -q
+  dc web pull -q open-webui
+  if [ -n "${OPS_RELAY_TARGET:-}" ]; then
+    step "build ops relay"
+    dc web build -q ops-relay
+  elif running owui-ops-relay; then
+    step "ops relay is off (no OPS_RELAY_TARGET): removing owui-ops-relay"
+    dc web --profile ops-relay rm -sf ops-relay >/dev/null
+  fi
   step "start open-webui $node (first start: migrations + embedding model download, can take 10+ minutes on small hosts)"
   dc web up -d --force-recreate --wait --wait-timeout 1200
   local c; c=$(http_code http://127.0.0.1:8080/ready); [ "$c" = 200 ] || die "/ready returned $c"
+  log "samples: $(find "$DIR/files/samples" -type f | wc -l) file(s) read-only at ${SAMPLES_PATH:-/app/backend/data/samples}"
+  if [ -n "${OPS_RELAY_TARGET:-}" ]; then
+    docker exec open-webui test -S /app/backend/data/ops-socket/broker.sock || die "ops relay socket not visible inside open-webui"
+    log "ops relay running: /app/backend/data/ops-socket/broker.sock -> $OPS_RELAY_TARGET"
+  fi
   log "web $node done: /ready 200"
 }
 
@@ -276,11 +306,11 @@ case "$cmd" in
   up)     role_arg "${1:-}"
           case "$1" in db) up_db ;; web) up_web "${2:-}" ;; lb) up_lb "${2:-}" ;; esac ;;
   down)   role_arg "${1:-}"; export OWUI_NODE=x; load_kv "$DIR/images.lock" images; load_kv "$ENVF" env; load_kv "$SECF" secrets
-          dc "$1" down ;;
+          if [ "$1" = web ]; then dc web --profile ops-relay down; else dc "$1" down; fi ;;
   ps)     role_arg "${1:-}"; export OWUI_NODE=x; load_kv "$DIR/images.lock" images; load_kv "$ENVF" env; load_kv "$SECF" secrets
-          dc "$1" ps ;;
+          if [ "$1" = web ]; then dc web --profile ops-relay ps; else dc "$1" ps; fi ;;
   logs)   role_arg "${1:-}"; export OWUI_NODE=x; load_kv "$DIR/images.lock" images; load_kv "$ENVF" env; load_kv "$SECF" secrets
-          dc "$1" logs -f --tail 200 ;;
+          if [ "$1" = web ]; then dc web --profile ops-relay logs -f --tail 200; else dc "$1" logs -f --tail 200; fi ;;
   status) status ;;
   settings-export) settings_export "${1:-}" ;;
   settings-import) settings_import "${1:-}" ;;

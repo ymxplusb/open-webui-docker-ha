@@ -27,6 +27,11 @@ services:
       # your internal CA (PEM) - appended to the public roots so Keycloak/tool servers on internal certs verify.
       # An empty file is fine if everything Open WebUI calls has a public certificate.
       - ../files/ca.crt:/owui/ca.crt:ro
+      # the optional ops relay's socket (service ops-relay below); empty when the relay is off
+      - ops-socket:/app/backend/data/ops-socket
+      # optional read-only reference files for tools (for example sample JARs). Put them in files/samples/ on each web;
+      # SAMPLES_PATH = where tools expect them inside the container. owui.sh creates an empty dir if there is none.
+      - ../files/samples:${SAMPLES_PATH:-/app/backend/data/samples}:ro
     healthcheck:
       test: ["CMD-SHELL", "curl --silent --fail http://127.0.0.1:8080/health | jq -ne 'input.status == true' || exit 1"]
       interval: 15s
@@ -37,5 +42,42 @@ services:
       driver: json-file
       options: {max-size: "100m", max-file: "5"}
 
+  ops-relay:
+    # OPTIONAL (on when OPS_RELAY_TARGET is set in owui.env): the "Systems Admin (SSH)" tool writes one JSON request
+    # to /app/backend/data/ops-socket/broker.sock; this container sends it over SSH to OPS_RELAY_TARGET, whose
+    # authorized_keys forces the command that answers. Key + known_hosts per web host in files/ (README, section 6).
+    profiles: [ops-relay]
+    image: owui-ops-relay:local
+    build:
+      context: ./ops-relay
+      args:
+        BASE: ${IMG_ALPINE:?images.lock not loaded}
+    container_name: owui-ops-relay
+    restart: unless-stopped
+    # root without capabilities: may read its own 0600 root-owned key and create the socket, nothing more
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    environment:
+      HOME: /tmp
+      OPS_RELAY_TARGET: ${OPS_RELAY_TARGET:-}
+      OPS_RELAY_PORT: ${OPS_RELAY_PORT:-22}
+      OPS_RELAY_TIMEOUT: ${OPS_RELAY_TIMEOUT:-90}
+    volumes:
+      - ops-socket:/run/ops-socket
+      - ../files/ops-relay.key:/keys/id:ro
+      - ../files/ops-relay.known_hosts:/keys/known_hosts:ro
+    healthcheck:
+      test: ["CMD-SHELL", "test -S /run/ops-socket/broker.sock && pidof socat >/dev/null"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options: {max-size: "20m", max-file: "5"}
+
 volumes:
   data: {}
+  ops-socket: {}

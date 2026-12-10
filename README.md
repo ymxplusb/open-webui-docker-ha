@@ -34,7 +34,8 @@ Sign-in is through **Keycloak (OpenID Connect)**, plus one local break-glass adm
 3. [Step by step](#3-step-by-step)
 4. [Check that it works](#4-check-that-it-works)
 5. [If something fails](#5-if-something-fails)
-6. [Operations, upgrades, copying settings](docs/OPERATIONS.md)
+6. [Optional: what your tools reach](#6-optional-what-your-tools-reach)
+7. [Operations, upgrades, copying settings](docs/OPERATIONS.md)
 
 ---
 
@@ -285,6 +286,53 @@ Logs: `sudo /opt/owui/owui.sh logs db|web|lb`.
 
 ---
 
+## 6. Optional: what your tools reach
+
+Open WebUI tools and tool servers run **from the web hosts**. Anything they call sees web a's and web b's IP
+addresses. None of this is needed for chat; set it up when your tools need it.
+
+### 6.1 Remote services that allowlist callers
+
+If a tool server, MCP endpoint or API only accepts known source addresses, add **both** `WEB_A_IP` and `WEB_B_IP`
+there. Otherwise the tool works on one web and fails on the other, depending on which web serves the chat. A refusal
+usually shows as HTTP 403 in `sudo /opt/owui/owui.sh logs web`.
+
+### 6.2 Ops relay: an SSH-backed admin tool
+
+Some admin tools talk to a local Unix socket (`/app/backend/data/ops-socket/broker.sock` inside open-webui) instead of
+holding SSH keys themselves. Set `OPS_RELAY_TARGET=user@host` in `owui.env` and every web runs a small extra container,
+`owui-ops-relay`. It turns each socket connection into one `ssh -T user@host`, with no forwarding, a pinned host key
+and a 90-second limit. The tool only reaches **what the target account's forced command allows**.
+
+On **each web host** (its own key; the private key never leaves the host):
+
+```bash
+sudo ssh-keygen -t ecdsa -b 384 -N '' -C owui-ops-relay@web-a -f /opt/owui/files/ops-relay.key
+sudo cat /opt/owui/files/ops-relay.key.pub          # goes to the target, below
+sudo rm /opt/owui/files/ops-relay.key.pub
+ssh-keyscan -t ecdsa,ed25519 ops.example.internal | sudo tee /opt/owui/files/ops-relay.known_hosts
+# compare those host keys with the target's real keys (ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub there)
+```
+
+On the **target**, give the account one line per web in its `authorized_keys`, locked to that web's address and to the
+program that answers requests:
+
+```
+restrict,from="WEB_A_IP",command="/path/to/your-broker-program" ecdsa-sha2-nistp384 AAAA... owui-ops-relay@web-a
+```
+
+Then `sudo /opt/owui/owui.sh up web a` and `up web b`. They finish with
+`ops relay running: /app/backend/data/ops-socket/broker.sock -> user@host`. To turn it off, remove `OPS_RELAY_TARGET`
+and run `up` again; the relay container is removed.
+
+### 6.3 Read-only reference files
+
+Tools that read local files (for example sample JARs to inspect) can use `files/samples/` on each web. It is mounted
+**read-only** at `SAMPLES_PATH` (default `/app/backend/data/samples`). Set `SAMPLES_PATH` to the path your tools expect,
+copy the same files to both webs, and run `up web a`, `up web b`.
+
+---
+
 ## Repository layout
 
 ```
@@ -292,8 +340,8 @@ owui.sh                 the only command you run
 owui.env.example        settings template      -> owui.env
 owui.secrets.example    secrets reference      -> owui.secrets (made by tools/gen-secrets.sh)
 images.lock             container images, pinned by digest
-files/                  ca.crt, tls.crt, tls.key (yours; git-ignored)
-db/  web/  lb/          the compose file + container startup scripts for each role
+files/                  ca.crt, tls.crt, tls.key, optional ops-relay.* + samples/ (yours; git-ignored)
+db/  web/  lb/          the compose file + container startup scripts for each role (web/ops-relay: optional relay)
 tools/                  gen-secrets.sh, role-secrets.sh
 docs/OPERATIONS.md      settings copy, upgrades, rotation, backups, troubleshooting
 ```
