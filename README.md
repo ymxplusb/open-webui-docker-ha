@@ -297,3 +297,8 @@ db/  web/  lb/          the compose file + container startup scripts for each ro
 tools/                  gen-secrets.sh, role-secrets.sh
 docs/OPERATIONS.md      settings copy, upgrades, rotation, backups, troubleshooting
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE). This project only deploys the components; Open WebUI, Postgres, Redis, Garage,
+HAProxy and keepalived keep their own licences (Garage is AGPL-3.0, used unmodified as a container image).
