@@ -1,7 +1,7 @@
 # Operations
 
-Everything here runs in the deployment directory on the named host (the examples use `/opt/owui`), as root or as a
-docker-group user who owns `owui.secrets`.
+Commands run on the named host as root, from the deployment directory (`sudo -i`, then `cd /opt/owui`), or by full
+path, for example `sudo /opt/owui/owui.sh status`. `owui.sh` always uses the files next to itself.
 
 ## Day-to-day
 

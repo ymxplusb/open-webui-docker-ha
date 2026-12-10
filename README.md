@@ -198,24 +198,25 @@ Repeat for web a and web b (`owui.secrets.web`) and lb a and lb b (`owui.secrets
 `files/tls.key` from the db and web hosts afterwards; only the LBs need it.
 
 `owui.secrets` must be mode 0600 and owned by the user who runs `owui.sh`, or `owui.sh` refuses to start.
+Keep `/opt/owui` at mode 0700: it holds `owui.secrets` and, on the LBs, `files/tls.key`.
 
 ### 3.2 Check the inputs (optional, changes nothing)
 
-On each host, in `/opt/owui`:
+On each host (run it by its full path: `/opt/owui` is root-only on purpose, so you cannot `cd` into it without root):
 
 ```bash
-sudo ./owui.sh check db      # or: web / lb
+sudo /opt/owui/owui.sh check db      # or: web / lb
 ```
 
 ### 3.3 Start the hosts, in this order
 
 | # | On host | Run | Done when you see |
 |---|---|---|---|
-| 1 | db | `sudo ./owui.sh up db` | `db done: bucket owui-uploads writable` |
-| 2 | web a | `sudo ./owui.sh up web a` | `web a done: /ready 200` |
-| 3 | web b | `sudo ./owui.sh up web b` | `web b done: /ready 200` |
-| 4 | lb a | `sudo ./owui.sh up lb a` | `this host HOLDS the VIP` |
-| 5 | lb b | `sudo ./owui.sh up lb b` | `this host is BACKUP` |
+| 1 | db | `sudo /opt/owui/owui.sh up db` | `db done: bucket owui-uploads writable` |
+| 2 | web a | `sudo /opt/owui/owui.sh up web a` | `web a done: /ready 200` |
+| 3 | web b | `sudo /opt/owui/owui.sh up web b` | `web b done: /ready 200` |
+| 4 | lb a | `sudo /opt/owui/owui.sh up lb a` | `this host HOLDS the VIP` |
+| 5 | lb b | `sudo /opt/owui/owui.sh up lb b` | `this host is BACKUP` |
 
 - **Web a first.** It creates the database tables and the local admin. Web b refuses to start until web a is ready.
 - **The first `up web a` is slow:** about 4 GB of image plus an embedding-model download. Allow 5-20 minutes; the
@@ -248,14 +249,14 @@ curl -s -o /dev/null -w '%{http_code}\n' https://chat.example.com/ready     # 20
 curl -sI https://chat.example.com | grep -iE 'strict-transport|content-security|x-content-type'
 ```
 
-On any host, `sudo ./owui.sh status` shows that host's containers, whether it holds the VIP, and on an LB both
+On any host, `sudo /opt/owui/owui.sh status` shows that host's containers, whether it holds the VIP, and on an LB both
 webs' health (`UP`/`DOWN`).
 
 Failover drills (all safe to run):
 
 | Drill | Expect |
 |---|---|
-| `sudo ./owui.sh down web` on web a | Chats keep working on web b; the LB shows web-a DOWN. `up web a` to restore |
+| `sudo /opt/owui/owui.sh down web` on web a | Chats keep working on web b; the LB shows web-a DOWN. `up web a` to restore |
 | `sudo docker stop owui-haproxy` on lb a | The VIP moves to lb b within a few seconds. `docker start owui-haproxy` and it moves back |
 | Reboot any host | All its containers start again by themselves |
 | Upload a file, open it again after a reload | Works whichever web serves you (files live in Garage on the db host) |
@@ -274,13 +275,13 @@ Every `owui.sh` error names the file or value at fault. The common ones:
 | `files/ca.crt missing` | Put your CA there, or create an empty file (`: > files/ca.crt`) |
 | `tls.crt does not cover chat.example.com` / `tls.key does not belong` | Wrong certificate or key in `files/` |
 | `docker compose ... < 2.30` / `buildx plugin missing` | Update Docker / install `docker-buildx` (LBs) |
-| `web a ... is not ready` (on web b) | Finish `up web a` first; check `sudo ./owui.sh logs web` on web a |
+| `web a ... is not ready` (on web b) | Finish `up web a` first; check `sudo /opt/owui/owui.sh logs web` on web a |
 | `pgvector extension missing` | The first database start was interrupted. See [docs/OPERATIONS.md](docs/OPERATIONS.md#troubleshooting) |
 | `garage key 'owui' exists with a different access key id` | `owui.secrets` changed after the first start. Restore the original values from your vault |
 | `owui-keepalived is not running cleanly` | It prints keepalived's reason: usually `VRRP_PASS` format or the wrong node letter |
-| Keycloak button errors | Check the redirect URI, client secret and `files/ca.crt` (Keycloak's certificate must be trusted); `sudo ./owui.sh logs web` |
+| Keycloak button errors | Check the redirect URI, client secret and `files/ca.crt` (Keycloak's certificate must be trusted); `sudo /opt/owui/owui.sh logs web` |
 
-Logs: `sudo ./owui.sh logs db|web|lb`.
+Logs: `sudo /opt/owui/owui.sh logs db|web|lb`.
 
 ---
 
