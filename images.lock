@@ -1,13 +1,14 @@
 # Container images, pinned by MULTI-ARCH INDEX digest: the same digest pulls the amd64 image on x86 hosts and the
 # arm64 image on ARM hosts (both verified with `docker manifest inspect -v`, 2026-12-09).
-# Rule: a tag must be at least 2 weeks old when pinned. To upgrade, change one line (tag + index digest) and re-run `up`.
+# Rule: a tag must be at least 2 weeks old when pinned. Pins are not frozen: every month move each line to the newest
+# release of its major that is at least 2 weeks old (tag + index digest), then re-run `up`.
 #
 # Open WebUI, Postgres + pgvector, Redis
 IMG_OPENWEBUI=ghcr.io/open-webui/open-webui:v0.14.0@sha256:91698f9fdb11b70a07db780f95a1d4dd06ffdfa36a0830424bb0ff4312e12c10
-IMG_POSTGRES=pgvector/pgvector:0.8.6-pg16-bookworm@sha256:ccc6e83d6e35e931dc7c5def2022729d5a6c370318d099181995567ff1fb4d6b
-IMG_REDIS=redis:7.4.11-bookworm@sha256:44960b3100c48159a66d28c18b0588c193492e25f7551d60e51dd464fc3eca5b
-# LB tier: HAProxy 3.2 LTS
-IMG_HAPROXY=haproxy:3.2.27-alpine3.24@sha256:7816a9801a6846b912bc37e48529808e2fa87c3c47992441940f68e393ebcfeb
+IMG_POSTGRES=pgvector/pgvector:0.8.7-pg16-bookworm@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
+IMG_REDIS=redis:7.4.12-bookworm@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
+# LB tier: HAProxy 3.4 LTS
+IMG_HAPROXY=haproxy:3.4.8-alpine3.24@sha256:8aa6458a9d22a8364a2d2ee9ce93de0cc4a2789e3cf63f0b44adc972863724d7
 # keepalived has no official image: built on the LB host FROM this Alpine + `apk add keepalived curl iproute2`
 IMG_ALPINE=alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 # Shared uploads: Garage, an S3-compatible object store (single binary, multi-arch).
