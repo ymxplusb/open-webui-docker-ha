@@ -8,7 +8,7 @@ IMG_OPENWEBUI=ghcr.io/open-webui/open-webui:v0.14.3@sha256:49abb55aed2a250949a39
 IMG_POSTGRES=pgvector/pgvector:0.8.7-pg16-bookworm@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
 IMG_REDIS=redis:7.4.12-bookworm@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
 # LB tier: HAProxy 3.4 LTS
-IMG_HAPROXY=haproxy:3.4.8-alpine3.24@sha256:8aa6458a9d22a8364a2d2ee9ce93de0cc4a2789e3cf63f0b44adc972863724d7
+IMG_HAPROXY=haproxy:3.4.10-alpine3.25@sha256:eb760ad68bff4bef110822057c299adf13919dcf21bcd4883e16516e8c7f9388
 # keepalived has no official image: built on the LB host FROM this Alpine + `apk add keepalived curl iproute2`
 IMG_ALPINE=alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 # Shared uploads: Garage, an S3-compatible object store (single binary, multi-arch).
