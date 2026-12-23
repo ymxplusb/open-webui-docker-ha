@@ -4,7 +4,7 @@
 # release of its major that is at least 2 weeks old (tag + index digest), then re-run `up`.
 #
 # Open WebUI, Postgres + pgvector, Redis
-IMG_OPENWEBUI=ghcr.io/open-webui/open-webui:v0.14.0@sha256:91698f9fdb11b70a07db780f95a1d4dd06ffdfa36a0830424bb0ff4312e12c10
+IMG_OPENWEBUI=ghcr.io/open-webui/open-webui:v0.14.3@sha256:49abb55aed2a250949a39c37078a997b8ab3df6a4dee1affc3e52f706349d076
 IMG_POSTGRES=pgvector/pgvector:0.8.7-pg16-bookworm@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
 IMG_REDIS=redis:7.4.12-bookworm@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
 # LB tier: HAProxy 3.4 LTS
