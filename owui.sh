@@ -174,7 +174,7 @@ up_web() {
   dc web pull -q open-webui
   if [ -n "${OPS_RELAY_TARGET:-}" ]; then
     step "build ops relay"
-    dc web build -q ops-relay
+    dc web build -q --no-cache ops-relay   # a cached layer would keep the old Alpine packages
   elif running owui-ops-relay; then
     step "ops relay is off (no OPS_RELAY_TARGET): removing owui-ops-relay"
     dc web --profile ops-relay rm -sf ops-relay >/dev/null
@@ -197,7 +197,7 @@ up_lb() {
   export OWUI_NODE=$node
   step "pull + build images"
   dc lb pull -q haproxy
-  dc lb build -q keepalived
+  dc lb build -q --no-cache keepalived   # a cached layer would keep the old Alpine packages
   step "haproxy -c (config + cert load check)"
   dc lb run --rm --no-deps -T --entrypoint haproxy haproxy -c -f /usr/local/etc/haproxy/haproxy.cfg >/dev/null \
     || die "haproxy rejected haproxy.cfg with these values (run: ./owui.sh check lb, then the command above for the message)"

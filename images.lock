@@ -10,6 +10,6 @@ IMG_REDIS=redis:7.4.12-bookworm@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba
 # LB tier: HAProxy 3.4 LTS
 IMG_HAPROXY=haproxy:3.4.10-alpine3.25@sha256:eb760ad68bff4bef110822057c299adf13919dcf21bcd4883e16516e8c7f9388
 # keepalived has no official image: built on the LB host FROM this Alpine + `apk add keepalived curl iproute2`
-IMG_ALPINE=alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+IMG_ALPINE=alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 # Shared uploads: Garage, an S3-compatible object store (single binary, multi-arch).
 IMG_GARAGE=dxflrs/garage:v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013
