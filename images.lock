@@ -6,7 +6,7 @@
 # Open WebUI, Postgres + pgvector, Redis
 IMG_OPENWEBUI=ghcr.io/open-webui/open-webui:v0.14.3@sha256:49abb55aed2a250949a39c37078a997b8ab3df6a4dee1affc3e52f706349d076
 IMG_POSTGRES=pgvector/pgvector:0.8.7-pg16-bookworm@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
-IMG_REDIS=redis:7.4.12-bookworm@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
+IMG_REDIS=redis:8.12.1-trixie@sha256:0bcd6f821eb9c2f05eb90b2442f3dde12785a76d006f57b1c524a2ced486ff96
 # LB tier: HAProxy 3.4 LTS
 IMG_HAPROXY=haproxy:3.4.10-alpine3.25@sha256:eb760ad68bff4bef110822057c299adf13919dcf21bcd4883e16516e8c7f9388
 # keepalived has no official image: built on the LB host FROM this Alpine + `apk add keepalived curl iproute2`

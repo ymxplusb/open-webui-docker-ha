@@ -19,7 +19,7 @@ files** in `files/`. Then you run one command per host.
       web a :8080      web b :8080        open-webui       (web a also runs the database migrations)
            \                 /
                    db                     owui-postgres    Postgres 16 + pgvector   :5432
-                                          owui-redis       Redis 7                  :6379
+                                          owui-redis       Redis 8                  :6379
                                           owui-garage      S3 storage for uploads   :3900
 ```
 

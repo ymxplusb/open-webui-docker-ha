@@ -1,7 +1,7 @@
 # owui-db - the shared state for the Open WebUI HA pair. Containers only; the host needs Docker and nothing
 # else. Start it with `./owui.sh up db` (which reads ../owui.env + ../owui.secrets and runs this file).
 #   postgres  Postgres 16 + pgvector  :5432  users, chats, settings, embeddings
-#   redis     Redis 7                 :6379  websocket/session fan-out between web a and web b
+#   redis     Redis 8                 :6379  websocket/session fan-out between web a and web b
 #   garage    Garage S3               :3900  uploaded files, shared by both webs (bucket + key created by owui.sh)
 # Host networking: the daemons bind DB_IP (+127.0.0.1), and Postgres only accepts the two web IPs (pg_hba is written
 # at container start from WEB_A_IP/WEB_B_IP). Data lives in named Docker volumes - `docker compose down` keeps them,

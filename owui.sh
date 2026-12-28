@@ -2,7 +2,7 @@
 # owui.sh - Open WebUI HA on plain Docker hosts
 #
 #   Role  Hosts      Containers (all of it - the host needs only Docker Engine + compose >= 2.30, + buildx on LBs)
-#   db    1          owui-postgres (Postgres 16 + pgvector), owui-redis (Redis 7), owui-garage (S3 uploads)
+#   db    1          owui-postgres (Postgres 16 + pgvector), owui-redis (Redis 8), owui-garage (S3 uploads)
 #   web   a, b       open-webui (+ owui-ops-relay when OPS_RELAY_TARGET is set)
 #   lb    a, b       owui-haproxy (TLS, routing, health), owui-keepalived (VIP)
 #
